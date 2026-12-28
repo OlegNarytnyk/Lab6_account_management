@@ -19,3 +19,11 @@ small { display: block; color: #506573; margin-top: 8px; }
 button { background: #00695d; color: white; border: none; margin: 24px 0 16px; cursor: pointer; }
 button:hover { background: #004d44; }
 .message { color: #a12631; margin: 4px 0; }
+.captcha-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.captcha-row img { border-radius: 9px; max-width: 100%; height: auto; }
+.captcha-row button {
+  width: auto; margin: 0; padding: 8px; color: #00695d; font-weight: 650;
+  background: transparent; text-decoration: underline; text-underline-offset: 3px;
+}
+.captcha-row button:hover { background: #eef4f5; }
+.captcha-row button:disabled { opacity: 0.5; cursor: wait; }
