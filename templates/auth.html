@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set title = "Реєстрація" if registering else "Вхід" %}
 {% block content %}
-<form method="post">
+<form method="post" action="{{ url_for('register' if registering else 'login') }}">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
   <label>Електронна пошта
     <input type="email" name="email" autocomplete="username" maxlength="254"
@@ -13,20 +13,16 @@
   </label>
   {% if registering %}
     <small>Щонайменше 8 символів, велика й мала літери, цифра та спецсимвол (наприклад, !).</small>
-    <label for="captcha">Код із зображення</label>
-    <div class="captcha-row">
-      <img id="captcha-image" src="{{ captcha.image }}" alt="CAPTCHA з п’яти символів"
-           width="200" height="70">
-      <button type="button" id="refresh-captcha" hidden
-              data-url="{{ url_for('refresh_captcha') }}">Оновити</button>
-    </div>
-    <input type="hidden" name="captcha_id" value="{{ captcha.id }}">
-    <input id="captcha" name="captcha" required maxlength="5" autocomplete="off"
-           autocapitalize="characters" spellcheck="false" aria-describedby="captcha-help">
-    <small id="captcha-help" role="status">5 символів. Регістр літер не має значення.</small>
-    <script src="{{ url_for('static', filename='captcha.js') }}" defer></script>
+    {% include "_captcha.html" %}
   {% endif %}
   <button>{{ "Створити акаунт" if registering else "Увійти" }}</button>
+</form>
+<form class="google" method="post" action="{{ url_for('google_start') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button class="secondary" {% if not config.GOOGLE_ENABLED %}disabled{% endif %}>
+    {{ "Продовжити з Google" if registering else "Увійти через Google" }}
+  </button>
+  {% if not config.GOOGLE_ENABLED %}<small>Вхід через Google ще не налаштовано.</small>{% endif %}
 </form>
 {% if registering %}
   Уже маєте акаунт? <a href="{{ url_for('login') }}">Увійти</a>

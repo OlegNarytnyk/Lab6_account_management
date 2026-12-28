@@ -22,13 +22,29 @@
   {% else %}
     {% set enabled = user.two_factor_enabled %}
     <span class="badge {{ 'success' if enabled else 'off' }}">{{ "Увімкнено" if enabled else "Вимкнено" }}</span>
-    <small>Для входу з 2FA потрібні пароль і код із листа. Зміну налаштування також потрібно підтвердити кодом.</small>
+    <small>Після входу з паролем або через Google потрібно ввести код із листа. Зміну налаштування також потрібно підтвердити кодом.</small>
     <form method="post" action="{{ url_for('change_two_factor', purpose='disable' if enabled else 'enable') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <button>{{ "Вимкнути" if enabled else "Увімкнути" }} 2FA</button>
     </form>
   {% endif %}
 </section>
+{% if user.google_linked or config.GOOGLE_ENABLED %}
+<section class="two-factor">
+  <h2>Вхід через Google</h2>
+  {% if user.google_linked %}
+    <span class="badge success">Google підключено</span>
+  {% elif user.activated_at is none %}
+    <small>Спочатку підтвердьте електронну адресу.</small>
+  {% else %}
+    <small>Виберіть акаунт Google з адресою {{ user.email }}.</small>
+    <form method="post" action="{{ url_for('google_start') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button name="action" value="link" class="secondary">Підключити Google</button>
+    </form>
+  {% endif %}
+</section>
+{% endif %}
 {% if user.role == "admin" %}
   <p><a href="{{ url_for('admin') }}">Адміністрування →</a></p>
 {% endif %}

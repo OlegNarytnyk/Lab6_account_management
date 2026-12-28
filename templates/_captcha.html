@@ -1,0 +1,12 @@
+<label for="captcha">Код із зображення</label>
+<div class="captcha-row">
+  <img id="captcha-image" src="{{ captcha.image }}" alt="CAPTCHA з п’яти символів"
+       width="200" height="70">
+  <button type="button" id="refresh-captcha" hidden
+          data-url="{{ url_for('refresh_captcha') }}">Оновити</button>
+</div>
+<input type="hidden" name="captcha_id" value="{{ captcha.id }}">
+<input id="captcha" name="captcha" required maxlength="5" autocomplete="off"
+       autocapitalize="characters" spellcheck="false" aria-describedby="captcha-help">
+<small id="captcha-help" role="status">5 символів. Регістр літер не має значення.</small>
+<script src="{{ url_for('static', filename='captcha.js') }}" defer></script>

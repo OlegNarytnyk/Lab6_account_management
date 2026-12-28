@@ -11,6 +11,7 @@ from werkzeug.security import generate_password_hash
 
 from activation import activate_account, cancel_activation, init_activation, issue_activation
 from admin import register_admin
+from google_oidc import init_google, register_google
 from login_security import authenticate, init_login_security
 from mail_delivery import send_activation
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
@@ -41,6 +42,8 @@ def create_app(config=None):
         SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16384,
         APP_BASE_URL=os.getenv("APP_BASE_URL", "http://127.0.0.1:5050"),
+        GOOGLE_CLIENT_ID=os.getenv("GOOGLE_CLIENT_ID", ""),
+        GOOGLE_CLIENT_SECRET=os.getenv("GOOGLE_CLIENT_SECRET", ""),
         SMTP_HOST=os.getenv("SMTP_HOST", ""),
         SMTP_PORT=os.getenv("SMTP_PORT", "587"),
         SMTP_USERNAME=os.getenv("SMTP_USERNAME", ""),
@@ -68,6 +71,7 @@ def create_app(config=None):
         init_activation(db)
         init_login_security(db)
         init_two_factor(db)
+        init_google(db)
 
     register_admin(app, connect)
     start_two_factor = register_two_factor(app, connect)
@@ -103,7 +107,8 @@ def create_app(config=None):
         if "user_id" in session:
             with closing(connect()) as db:
                 g.user = db.execute(
-                    """SELECT id, email, activated_at, role, session_version, two_factor_enabled FROM users
+                    """SELECT id, email, activated_at, role, session_version, two_factor_enabled,
+                              google_sub IS NOT NULL AS google_linked FROM users
                        WHERE id = ? AND session_version = ? AND blocked = 0""",
                     (session["user_id"], session.get("session_version")),
                 ).fetchone()
@@ -122,6 +127,8 @@ def create_app(config=None):
     def prevent_cached_profile(response):
         if request.endpoint != "static":
             response.cache_control.no_store = True
+        if request.endpoint == "google_callback":
+            response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.get("/")
@@ -195,24 +202,30 @@ def create_app(config=None):
                 user, result, retry, attempt_id = authenticate(
                     db, email, request.form.get("password", ""), request.remote_addr or "—"
                 )
-            if user:
-                if result == "otp_pending":
-                    if g.user:
-                        session.clear()
-                    return start_two_factor(user, "login", attempt_id)
-                session.clear()
-                session["user_id"] = user["id"]
-                session["session_version"] = user["session_version"]
-                return redirect(url_for("profile"))
-            if result in ("limit", "locked"):
-                minutes = (retry + 59) // 60
-                flash(f"Забагато спроб входу. Спробуйте знову через {minutes} хв.")
-                return render_template("auth.html", registering=False), 429, {"Retry-After": str(retry)}
-            if result == "blocked":
-                flash("Акаунт заблоковано адміністратором.")
-                return render_template("auth.html", registering=False), 403
-            flash("Неправильна пошта або пароль.")
+            return finish_login(user, result, retry, attempt_id)
         return render_template("auth.html", registering=False)
+
+    def finish_login(user, result, retry, attempt_id):
+        if user:
+            if result == "otp_pending":
+                if g.user:
+                    session.clear()
+                return start_two_factor(user, "login", attempt_id)
+            session.clear()
+            session["user_id"] = user["id"]
+            session["session_version"] = user["session_version"]
+            return redirect(url_for("profile"))
+        if result in ("limit", "locked"):
+            minutes = (retry + 59) // 60
+            flash(f"Забагато спроб входу. Спробуйте знову через {minutes} хв.")
+            return render_template("auth.html", registering=False), 429, {"Retry-After": str(retry)}
+        if result == "blocked":
+            flash("Акаунт заблоковано адміністратором.")
+            return render_template("auth.html", registering=False), 403
+        flash("Неправильна пошта або пароль.")
+        return render_template("auth.html", registering=False)
+
+    register_google(app, connect, finish_login)
 
     @app.get("/profile")
     def profile():
