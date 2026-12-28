@@ -58,3 +58,11 @@ button.secondary:hover { background: #d9e8eb; }
 .badge.failed, .badge.blocked { color: #982d35; background: #fcebec; }
 .badge.locked, .badge.limit { color: #814905; background: #fff1d5; }
 .pagination { justify-content: center; margin-top: 20px; }
+
+.two-factor { margin: 20px 0; padding-top: 16px; border-top: 1px solid #dde7e9; }
+.two-factor h2 { font-size: 18px; margin: 0 0 10px; }
+.two-factor button { margin: 16px 0 0; }
+.badge.off { color: #506573; background: #eef4f5; }
+.badge.otp_pending { color: #814905; background: #fff1d5; }
+.badge.otp_failed, .badge.otp_expired, .badge.otp_error { color: #982d35; background: #fcebec; }
+input[name="code"] { text-align: center; font-size: 24px; letter-spacing: 0.35em; }
