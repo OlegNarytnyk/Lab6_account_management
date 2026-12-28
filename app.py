@@ -1,12 +1,131 @@
-from flask import Flask
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
-app = Flask(__name__)
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
-@app.route("/")
-def index():
-    return "Secure Account Management System"
+def password_errors(password):
+    errors = []
+    if len(password) < 8:
+        errors.append("Пароль має містити щонайменше 8 символів.")
+    if not any(c.isupper() for c in password):
+        errors.append("Додайте велику літеру.")
+    if not any(c.islower() for c in password):
+        errors.append("Додайте малу літеру.")
+    if not any(c.isdecimal() for c in password):
+        errors.append("Додайте цифру.")
+    if not any(not c.isalnum() and not c.isspace() for c in password):
+        errors.append("Додайте спеціальний символ, наприклад ! або #.")
+    return errors
+
+
+def create_app(config=None):
+    app = Flask(__name__)
+    app.config.from_mapping(
+        SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
+        DATABASE=Path(app.instance_path) / "accounts.sqlite3",
+        SESSION_COOKIE_SAMESITE="Lax",
+        MAX_CONTENT_LENGTH=16384,
+    )
+    app.config.update(config or {})
+    Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
+
+    def connect():
+        db = sqlite3.connect(app.config["DATABASE"])
+        db.row_factory = sqlite3.Row
+        return db
+
+    with closing(connect()) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL
+            )
+        """)
+
+    @app.before_request
+    def protect_forms():
+        if request.endpoint == "static":
+            return
+        if request.method == "POST":
+            token = request.form.get("csrf", "")
+            if "csrf" not in session or not token.isascii() or not secrets.compare_digest(
+                token, session["csrf"]
+            ):
+                abort(400)
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_hex(32)
+
+    @app.after_request
+    def prevent_cached_profile(response):
+        if request.endpoint != "static":
+            response.cache_control.no_store = True
+        return response
+
+    @app.get("/")
+    def index():
+        return redirect(url_for("profile" if "user_id" in session else "login"))
+
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if request.method == "POST":
+            email = request.form.get("email", "").strip().lower()
+            password = request.form.get("password", "")
+            errors = password_errors(password)
+            if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", email):
+                errors.insert(0, "Введіть коректну електронну адресу.")
+            if not errors:
+                with closing(connect()) as db, db:
+                    result = db.execute(
+                        "INSERT INTO users (email, password_hash) VALUES (?, ?) "
+                        "ON CONFLICT(email) DO NOTHING",
+                        (email, generate_password_hash(password, method="scrypt")),
+                    )
+                if result.rowcount:
+                    flash("Акаунт створено. Увійдіть за допомогою пошти й пароля.", "success")
+                    return redirect(url_for("login"))
+                errors.append("Ця адреса вже зареєстрована.")
+            for error in errors:
+                flash(error)
+        return render_template("auth.html", registering=True)
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            email = request.form.get("email", "").strip().lower()
+            with closing(connect()) as db:
+                user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+            if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+                session.clear()
+                session["user_id"] = user["id"]
+                return redirect(url_for("profile"))
+            flash("Неправильна пошта або пароль.")
+        return render_template("auth.html", registering=False)
+
+    @app.get("/profile")
+    def profile():
+        with closing(connect()) as db:
+            user = db.execute(
+                "SELECT email FROM users WHERE id = ?", (session.get("user_id"),)
+            ).fetchone()
+        if not user:
+            session.clear()
+            return redirect(url_for("login"))
+        return render_template("profile.html", email=user["email"])
+
+    @app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("login"))
+
+    return app
 
 
 if __name__ == "__main__":
-    app.run(port=5050)
+    create_app().run(port=5050)

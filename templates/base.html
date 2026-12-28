@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Кабінет</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<main>
+  <header>◈ &nbsp; КАБІНЕТ</header>
+  <h1>{{ title }}</h1>
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="{{ category }}" role="alert">{{ message }}</p>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</html>

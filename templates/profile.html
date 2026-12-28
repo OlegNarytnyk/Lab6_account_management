@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% set title = "Мій профіль" %}
+{% block content %}
+<small>Електронна пошта</small>
+<p>{{ email }}</p>
+<form method="post" action="{{ url_for('logout') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button>Вийти</button>
+</form>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set title = "Реєстрація" if registering else "Вхід" %}
+{% block content %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Електронна пошта
+    <input type="email" name="email" autocomplete="username" maxlength="254"
+           value="{{ request.form.get('email', '') }}" required>
+  </label>
+  <label>Пароль
+    <input type="password" name="password" required
+           autocomplete="{{ 'new-password' if registering else 'current-password' }}">
+  </label>
+  {% if registering %}
+    <small>Щонайменше 8 символів, велика й мала літери, цифра та спецсимвол (наприклад, !).</small>
+  {% endif %}
+  <button>{{ "Створити акаунт" if registering else "Увійти" }}</button>
+</form>
+{% if registering %}
+  Уже маєте акаунт? <a href="{{ url_for('login') }}">Увійти</a>
+{% else %}
+  Ще немає акаунта? <a href="{{ url_for('register') }}">Зареєструватися</a>
+{% endif %}
+{% endblock %}
