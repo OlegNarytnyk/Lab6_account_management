@@ -14,6 +14,7 @@ from admin import register_admin
 from login_security import authenticate, init_login_security
 from mail_delivery import send_activation
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
+from two_factor import init_two_factor, register_two_factor
 
 
 def password_errors(password):
@@ -66,8 +67,10 @@ def create_app(config=None):
         init_captcha(db)
         init_activation(db)
         init_login_security(db)
+        init_two_factor(db)
 
     register_admin(app, connect)
+    start_two_factor = register_two_factor(app, connect)
 
     def request_activation(user_id):
         with closing(connect()) as db, db:
@@ -100,7 +103,7 @@ def create_app(config=None):
         if "user_id" in session:
             with closing(connect()) as db:
                 g.user = db.execute(
-                    """SELECT id, email, activated_at, role FROM users
+                    """SELECT id, email, activated_at, role, session_version, two_factor_enabled FROM users
                        WHERE id = ? AND session_version = ? AND blocked = 0""",
                     (session["user_id"], session.get("session_version")),
                 ).fetchone()
@@ -189,10 +192,14 @@ def create_app(config=None):
         if request.method == "POST":
             email = request.form.get("email", "").strip().lower()
             with closing(connect()) as db, db:
-                user, result, retry = authenticate(
+                user, result, retry, attempt_id = authenticate(
                     db, email, request.form.get("password", ""), request.remote_addr or "—"
                 )
             if user:
+                if result == "otp_pending":
+                    if g.user:
+                        session.clear()
+                    return start_two_factor(user, "login", attempt_id)
                 session.clear()
                 session["user_id"] = user["id"]
                 session["session_version"] = user["session_version"]

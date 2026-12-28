@@ -18,6 +18,10 @@ RESULTS = {
     "limit": "Перевищено ліміт",
     "locked": "Тимчасове блокування",
     "blocked": "Блокування адміністратором",
+    "otp_pending": "Потрібна 2FA",
+    "otp_failed": "Неправильний код 2FA",
+    "otp_expired": "Код 2FA прострочено",
+    "otp_error": "Код 2FA не надіслано",
 }
 
 
@@ -105,6 +109,7 @@ def register_admin(app, connect):
             ).fetchone()
             if not row:
                 abort(404)
+            db.execute("DELETE FROM otp_challenges WHERE user_id = ?", (user_id,))
             if not block:
                 db.execute("DELETE FROM login_failures WHERE email = ?", (row["email"],))
         status = "заблоковано" if block else "розблоковано"

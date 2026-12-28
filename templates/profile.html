@@ -15,6 +15,20 @@
     <button>Надіслати лист повторно</button>
   </form>
 {% endif %}
+<section class="two-factor">
+  <h2>Двофакторна автентифікація</h2>
+  {% if user.activated_at is none %}
+    <small>Підтвердьте електронну адресу, щоб увімкнути 2FA.</small>
+  {% else %}
+    {% set enabled = user.two_factor_enabled %}
+    <span class="badge {{ 'success' if enabled else 'off' }}">{{ "Увімкнено" if enabled else "Вимкнено" }}</span>
+    <small>Для входу з 2FA потрібні пароль і код із листа. Зміну налаштування також потрібно підтвердити кодом.</small>
+    <form method="post" action="{{ url_for('change_two_factor', purpose='disable' if enabled else 'enable') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button>{{ "Вимкнути" if enabled else "Увімкнути" }} 2FA</button>
+    </form>
+  {% endif %}
+</section>
 {% if user.role == "admin" %}
   <p><a href="{{ url_for('admin') }}">Адміністрування →</a></p>
 {% endif %}

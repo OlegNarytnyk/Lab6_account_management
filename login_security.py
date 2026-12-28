@@ -52,9 +52,21 @@ def locked_until(db, email):
 
 def login_user(db, email):
     return db.execute(
-        "SELECT id, password_hash, blocked, session_version FROM users WHERE email = ?",
+        """SELECT id, email, password_hash, blocked, session_version, two_factor_enabled
+           FROM users WHERE email = ?""",
         (email,),
     ).fetchone()
+
+
+def record_failure(db, email, now):
+    # Keep the full set of failures until a lock started by the last one expires.
+    db.execute("DELETE FROM login_failures WHERE failed_at <= ?", (now - WINDOW_SECONDS - LOCK_SECONDS,))
+    db.execute(
+        "DELETE FROM login_failures WHERE email = ? AND failed_at <= ?",
+        (email, now - WINDOW_SECONDS),
+    )
+    db.execute("INSERT INTO login_failures VALUES (?, ?)", (email, now))
+    return locked_until(db, email)
 
 
 def authenticate(db, email, password, ip):
@@ -73,21 +85,16 @@ def authenticate(db, email, password, ip):
     elif until > now:
         result = "locked"
     elif valid and current and current == user:
-        result = "success"
-        db.execute("DELETE FROM login_failures WHERE email = ?", (email,))
+        result = "otp_pending" if current["two_factor_enabled"] else "success"
+        if result == "success":
+            db.execute("DELETE FROM login_failures WHERE email = ?", (email,))
     else:
-        # Keep the full set of failures until a lock started by the last one expires.
-        db.execute("DELETE FROM login_failures WHERE failed_at <= ?", (now - WINDOW_SECONDS - LOCK_SECONDS,))
-        db.execute(
-            "DELETE FROM login_failures WHERE email = ? AND failed_at <= ?",
-            (email, now - WINDOW_SECONDS),
-        )
-        db.execute("INSERT INTO login_failures VALUES (?, ?)", (email, now))
-        until = locked_until(db, email)
+        until = record_failure(db, email, now)
         result = "limit" if until > now else "failed"
 
-    db.execute(
+    attempt = db.execute(
         "INSERT INTO login_attempts (email, ip, attempted_at, result) VALUES (?, ?, ?, ?)",
         (email, ip, now, result),
     )
-    return current if result == "success" else None, result, max(0, until - now)
+    user = current if result in ("success", "otp_pending") else None
+    return user, result, max(0, until - now), attempt.lastrowid

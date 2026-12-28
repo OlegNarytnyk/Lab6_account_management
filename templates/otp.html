@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Введіть 6 цифр із листа. Код діє 5 хвилин.</p>
+<form method="post" action="{{ url_for('verify_otp') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Одноразовий код
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+           maxlength="6" required autofocus>
+  </label>
+  <button>Підтвердити</button>
+  <button class="secondary" name="action" value="resend" formnovalidate>Надіслати новий код</button>
+</form>
+<small>Новий код можна запитати за хвилину. Попередній код стане недійсним.</small>
+<p><a href="{{ url_for('login' if login else 'profile') }}">Назад до {{ "входу" if login else "профілю" }}</a></p>
+{% endblock %}

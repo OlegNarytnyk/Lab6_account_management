@@ -17,6 +17,17 @@ def smtp_tls_context():
 
 
 def send_activation(config, email, link):
+    send_email(
+        config, email, "Активація облікового запису",
+        "Щоб підтвердити електронну адресу, відкрийте посилання та натисніть "
+        "«Активувати акаунт».\n\n"
+        f"{link}\n\n"
+        "Посилання одноразове й діє одну годину. Якщо ви не реєструвалися, "
+        "проігноруйте цей лист.",
+    )
+
+
+def send_email(config, email, subject, body):
     host = config["SMTP_HOST"]
     sender = config["MAIL_FROM"] or config["SMTP_USERNAME"]
     if host and not sender:
@@ -25,15 +36,8 @@ def send_activation(config, email, link):
     message = EmailMessage()
     message["From"] = sender or "no-reply@localhost"
     message["To"] = validate_email(email, check_deliverability=False, allow_smtputf8=False).ascii_email
-    message["Subject"] = "Активація облікового запису"
-    message.set_content(
-        "Щоб підтвердити електронну адресу, відкрийте посилання та натисніть "
-        "«Активувати акаунт».\n\n"
-        f"{link}\n\n"
-        "Посилання одноразове й діє одну годину. Якщо ви не реєструвалися, "
-        "проігноруйте цей лист.",
-        cte="base64" if host else "8bit",
-    )
+    message["Subject"] = subject
+    message.set_content(body, cte="base64" if host else "8bit")
 
     if not host:
         outbox = Path(config["OUTBOX"])
