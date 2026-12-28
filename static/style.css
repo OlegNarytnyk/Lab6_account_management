@@ -66,3 +66,6 @@ button.secondary:hover { background: #d9e8eb; }
 .badge.otp_pending { color: #814905; background: #fff1d5; }
 .badge.otp_failed, .badge.otp_expired, .badge.otp_error { color: #982d35; background: #fcebec; }
 input[name="code"] { text-align: center; font-size: 24px; letter-spacing: 0.35em; }
+.google { margin-bottom: 20px; }
+.google button { margin-top: 0; border: 1px solid #b3c5cb; font-weight: 600; }
+.google button:disabled { cursor: not-allowed; color: #506573; background: #f4f6f7; }

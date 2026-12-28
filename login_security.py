@@ -34,6 +34,8 @@ def init_login_security(db):
         CREATE INDEX IF NOT EXISTS failures_by_email ON login_failures(email, failed_at);
         CREATE INDEX IF NOT EXISTS failures_by_time ON login_failures(failed_at);
     """)
+    if "method" not in {row["name"] for row in db.execute("PRAGMA table_info(login_attempts)")}:
+        db.execute("ALTER TABLE login_attempts ADD COLUMN method TEXT NOT NULL DEFAULT 'password'")
 
 
 @lru_cache(maxsize=1)
@@ -77,14 +79,19 @@ def authenticate(db, email, password, ip):
         valid = check_password_hash(user["password_hash"] if user else dummy_hash(), password)
 
     db.execute("BEGIN IMMEDIATE")
-    now = int(time.time())
     current = login_user(db, email)
+    return record_login(db, email, ip, current, valid and current == user, "password")
+
+
+def record_login(db, email, ip, current, valid, method):
+    """Apply the same lockout and second factor to every sign-in method."""
+    now = int(time.time())
     until = locked_until(db, email)
     if current and current["blocked"]:
         result = "blocked"
     elif until > now:
         result = "locked"
-    elif valid and current and current == user:
+    elif valid and current:
         result = "otp_pending" if current["two_factor_enabled"] else "success"
         if result == "success":
             db.execute("DELETE FROM login_failures WHERE email = ?", (email,))
@@ -93,8 +100,8 @@ def authenticate(db, email, password, ip):
         result = "limit" if until > now else "failed"
 
     attempt = db.execute(
-        "INSERT INTO login_attempts (email, ip, attempted_at, result) VALUES (?, ?, ?, ?)",
-        (email, ip, now, result),
+        "INSERT INTO login_attempts (email, ip, attempted_at, result, method) VALUES (?, ?, ?, ?, ?)",
+        (email, ip, now, result, method),
     )
     user = current if result in ("success", "otp_pending") else None
     return user, result, max(0, until - now), attempt.lastrowid

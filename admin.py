@@ -73,7 +73,7 @@ def register_admin(app, connect):
             params = (query, PAGE_SIZE, (page - 1) * PAGE_SIZE)
             if journal:
                 rows = db.execute(
-                    f"""SELECT a.email, a.attempted_at, a.ip, a.result,
+                    f"""SELECT a.email, a.attempted_at, a.ip, a.result, a.method,
                               (SELECT COUNT(*) FROM login_attempts WHERE email = a.email) AS attempts
                        FROM login_attempts a WHERE {match}
                        ORDER BY a.id DESC LIMIT ? OFFSET ?""", params,

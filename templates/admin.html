@@ -21,7 +21,7 @@
   <table>
     <thead>
       {% if journal %}
-        <tr><th>Дата й час</th><th>Введена пошта</th><th>IP-адреса</th><th>Результат</th><th>Усього спроб</th></tr>
+        <tr><th>Дата й час</th><th>Електронна пошта</th><th>Спосіб</th><th>IP-адреса</th><th>Результат</th><th>Усього спроб</th></tr>
       {% else %}
         <tr><th>Електронна пошта</th><th>Роль</th><th>Активація</th><th>Вхід</th><th>Спроби</th><th>Дії</th></tr>
       {% endif %}
@@ -32,6 +32,7 @@
         <tr>
           <td>{{ row.attempted_at | kyiv_time }}</td>
           <td>{{ row.email or "—" }}</td>
+          <td>{{ "Google" if row.method == "google" else "Пароль" }}</td>
           <td>{{ row.ip }}</td>
           <td><span class="badge {{ row.result }}">{{ results[row.result] }}</span></td>
           <td>{{ row.attempts }}</td>
@@ -69,7 +70,7 @@
         </tr>
       {% endif %}
     {% else %}
-      <tr><td colspan="{{ 5 if journal else 6 }}">Записів немає.</td></tr>
+      <tr><td colspan="6">Записів немає.</td></tr>
     {% endfor %}
     </tbody>
   </table>

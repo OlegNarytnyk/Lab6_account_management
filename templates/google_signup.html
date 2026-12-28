@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% set title = "Реєстрація через Google" %}
+{% block content %}
+<p>Google підтвердив адресу <strong>{{ email }}</strong>. Щоб створити профіль, введіть код із зображення.</p>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  {% include "_captcha.html" %}
+  <button>Створити акаунт</button>
+</form>
+<a href="{{ url_for('login') }}">Назад до входу</a>
+{% endblock %}
