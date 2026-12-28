@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set title = "Активація акаунта" %}
+{% block content %}
+<p>Підтвердьте електронну адресу, якщо ви реєстрували цей акаунт.</p>
+<form method="post" action="{{ url_for('activate') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label id="token-field">Код із листа (частина посилання після #)
+    <input name="token" required autocomplete="off" spellcheck="false">
+  </label>
+  <button>Активувати акаунт</button>
+</form>
+<a href="{{ url_for('index') }}">Повернутися до кабінету</a>
+<script src="{{ url_for('static', filename='activate.js') }}"></script>
+{% endblock %}
