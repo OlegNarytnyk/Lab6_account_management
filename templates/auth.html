@@ -12,8 +12,10 @@
            autocomplete="{{ 'new-password' if registering else 'current-password' }}">
   </label>
   {% if registering %}
-    <small>Щонайменше 8 символів, велика й мала літери, цифра та спецсимвол (наприклад, !).</small>
+    {% include "_password_hint.html" %}
     {% include "_captcha.html" %}
+  {% else %}
+    <a class="forgot" href="{{ url_for('forgot_password') }}">Забули пароль?</a>
   {% endif %}
   <button>{{ "Створити акаунт" if registering else "Увійти" }}</button>
 </form>

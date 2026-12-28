@@ -22,6 +22,7 @@ button.secondary { background: #eef4f5; color: #173242; margin: 8px 0 0; }
 button.secondary:hover { background: #d9e8eb; }
 .pending { color: #8a5108; font-weight: 650; }
 .message { color: #a12631; margin: 4px 0; }
+.forgot { display: block; width: fit-content; margin: 10px 0 0 auto; font-size: 14px; }
 .captcha-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .captcha-row img { border-radius: 9px; max-width: 100%; height: auto; }
 .captcha-row button {
