@@ -14,6 +14,7 @@ from admin import register_admin
 from google_oidc import init_google, register_google
 from login_security import authenticate, init_login_security
 from mail_delivery import send_activation
+from password_reset import init_password_reset, register_password_reset
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
 from two_factor import init_two_factor, register_two_factor
 
@@ -72,8 +73,10 @@ def create_app(config=None):
         init_login_security(db)
         init_two_factor(db)
         init_google(db)
+        init_password_reset(db)
 
     register_admin(app, connect)
+    register_password_reset(app, connect, password_errors)
     start_two_factor = register_two_factor(app, connect)
 
     def request_activation(user_id):
@@ -127,7 +130,7 @@ def create_app(config=None):
     def prevent_cached_profile(response):
         if request.endpoint != "static":
             response.cache_control.no_store = True
-        if request.endpoint == "google_callback":
+        if request.endpoint in ("google_callback", "reset_password"):
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
