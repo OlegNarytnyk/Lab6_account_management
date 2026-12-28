@@ -4,7 +4,16 @@ from email.message import EmailMessage
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import certifi
 from email_validator import validate_email
+
+
+def smtp_tls_context():
+    context = ssl.create_default_context()
+    # Some Python installations have no CA bundle. OpenSSL loads CA directories lazily.
+    if not context.cert_store_stats()["x509_ca"] and not ssl.get_default_verify_paths().capath:
+        context.load_verify_locations(cafile=certifi.where())
+    return context
 
 
 def send_activation(config, email, link):
@@ -34,7 +43,7 @@ def send_activation(config, email, link):
         return
 
     port = int(config["SMTP_PORT"])
-    context = ssl.create_default_context()
+    context = smtp_tls_context()
     if port == 465:
         connection = smtplib.SMTP_SSL(host, port, timeout=10, context=context)
     else:

@@ -2,6 +2,7 @@ import hashlib
 import re
 import smtplib
 import sqlite3
+import ssl
 import tempfile
 import unittest
 from contextlib import closing
@@ -13,6 +14,7 @@ from unittest.mock import patch
 from werkzeug.security import check_password_hash
 
 from app import create_app
+from mail_delivery import smtp_tls_context
 from registration_captcha import challenge_key
 
 
@@ -108,6 +110,16 @@ class AccountTests(unittest.TestCase):
             replacement, = self.activation_tokens() - {original}
             self.assertIn("недійсне", self.activate(original).text)
             self.assertIn("Активовано", self.activate(replacement).text)
+
+    def test_smtp_without_system_ca_bundle(self):
+        empty = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with patch("mail_delivery.ssl.create_default_context", return_value=empty), \
+                patch("mail_delivery.ssl.get_default_verify_paths") as paths:
+            paths.return_value.capath = None
+            context = smtp_tls_context()
+        self.assertGreater(context.cert_store_stats()["x509_ca"], 0)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
 
     def test_smtp_delivery_and_activation_without_login(self):
         self.client.application.config.update(
