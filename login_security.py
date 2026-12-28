@@ -1,0 +1,93 @@
+import time
+from functools import lru_cache
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+
+ATTEMPT_LIMIT = 5
+WINDOW_SECONDS = 15 * 60
+LOCK_SECONDS = 15 * 60
+
+
+def init_login_security(db):
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+    for name, definition in (
+        ("role", "TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user', 'admin'))"),
+        ("blocked", "INTEGER NOT NULL DEFAULT 0"),
+        ("session_version", "INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if name not in columns:
+            db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            id INTEGER PRIMARY KEY,
+            email TEXT NOT NULL,
+            ip TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL,
+            result TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS attempts_by_email ON login_attempts(email, id);
+        CREATE TABLE IF NOT EXISTS login_failures (
+            email TEXT NOT NULL,
+            failed_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS failures_by_email ON login_failures(email, failed_at);
+        CREATE INDEX IF NOT EXISTS failures_by_time ON login_failures(failed_at);
+    """)
+
+
+@lru_cache(maxsize=1)
+def dummy_hash():
+    # Check a password even for an unknown address.
+    return generate_password_hash("unused", method="scrypt")
+
+
+def locked_until(db, email):
+    row = db.execute(
+        "SELECT COUNT(*) AS total, MAX(failed_at) AS latest FROM login_failures WHERE email = ?",
+        (email,),
+    ).fetchone()
+    return row["latest"] + LOCK_SECONDS if row["total"] >= ATTEMPT_LIMIT else 0
+
+
+def login_user(db, email):
+    return db.execute(
+        "SELECT id, password_hash, blocked, session_version FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+
+
+def authenticate(db, email, password, ip):
+    user = login_user(db, email)
+    valid = False
+    if not (user and user["blocked"]) and locked_until(db, email) <= time.time():
+        # Run scrypt outside the write transaction, then recheck access under the lock.
+        valid = check_password_hash(user["password_hash"] if user else dummy_hash(), password)
+
+    db.execute("BEGIN IMMEDIATE")
+    now = int(time.time())
+    current = login_user(db, email)
+    until = locked_until(db, email)
+    if current and current["blocked"]:
+        result = "blocked"
+    elif until > now:
+        result = "locked"
+    elif valid and current and current == user:
+        result = "success"
+        db.execute("DELETE FROM login_failures WHERE email = ?", (email,))
+    else:
+        # Keep the full set of failures until a lock started by the last one expires.
+        db.execute("DELETE FROM login_failures WHERE failed_at <= ?", (now - WINDOW_SECONDS - LOCK_SECONDS,))
+        db.execute(
+            "DELETE FROM login_failures WHERE email = ? AND failed_at <= ?",
+            (email, now - WINDOW_SECONDS),
+        )
+        db.execute("INSERT INTO login_failures VALUES (?, ?)", (email, now))
+        until = locked_until(db, email)
+        result = "limit" if until > now else "failed"
+
+    db.execute(
+        "INSERT INTO login_attempts (email, ip, attempted_at, result) VALUES (?, ?, ?, ?)",
+        (email, ip, now, result),
+    )
+    return current if result == "success" else None, result, max(0, until - now)
