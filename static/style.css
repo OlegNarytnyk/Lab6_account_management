@@ -30,3 +30,31 @@ button.secondary:hover { background: #d9e8eb; }
 }
 .captcha-row button:hover { background: #eef4f5; }
 .captcha-row button:disabled { opacity: 0.5; cursor: wait; }
+
+/* Administration */
+.admin { width: min(100%, 1160px); }
+.toolbar, .admin nav, .search {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+}
+.toolbar { justify-content: space-between; border-bottom: 1px solid #dde7e9; padding-bottom: 16px; }
+.toolbar nav a { padding: 8px 12px; border-radius: 8px; text-decoration: none; }
+.toolbar nav a:hover, .toolbar nav [aria-current] { background: #d9f3ec; color: #004d44; }
+.search { margin: 20px 0 12px; }
+.search input { margin: 0; flex: 1 1 170px; max-width: 380px; min-width: 0; }
+.admin button { width: auto; margin: 0; font-weight: 600; }
+.table-wrap { overflow-x: auto; margin-top: 16px; }
+.admin table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.admin th, .admin td { padding: 13px 10px; border-bottom: 1px solid #e1ebed; }
+.admin th { background: #f1f6f7; white-space: nowrap; }
+.admin td { min-width: 78px; overflow-wrap: normal; }
+.admin td:first-child, .admin td:nth-child(2) { min-width: 130px; overflow-wrap: anywhere; }
+.admin tbody tr:hover { background: #f8fbfb; }
+.admin td button { font-size: 14px; padding: 7px 12px; }
+.admin form + form { margin-top: 6px; }
+.danger { color: #982d35; background: #fcebec; }
+.danger:hover { background: #ffd9dc; }
+.badge { display: inline-block; border-radius: 8px; padding: 4px 8px; font-weight: 600; }
+.badge.success { background: #e1f6ef; }
+.badge.failed, .badge.blocked { color: #982d35; background: #fcebec; }
+.badge.locked, .badge.limit { color: #814905; background: #fff1d5; }
+.pagination { justify-content: center; margin-top: 20px; }

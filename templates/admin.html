@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% set title = "Адміністрування" %}
+{% set tab = "journal" if journal else "users" %}
+{% block content %}
+<div class="toolbar">
+  <nav aria-label="Адміністрування">
+    <a href="{{ url_for('admin', q=query) }}" {% if not journal %}aria-current="page"{% endif %}>Користувачі</a>
+    <a href="{{ url_for('admin', tab='journal', q=query) }}" {% if journal %}aria-current="page"{% endif %}>Журнал входів</a>
+  </nav>
+  <a href="{{ url_for('profile') }}">Мій профіль</a>
+</div>
+<form class="search" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="search" name="q" value="{{ query }}" aria-label="Електронна пошта"
+         placeholder="Пошук за поштою" maxlength="254">
+  <button>Знайти</button>
+  {% if query %}<a href="{{ url_for('admin', tab=tab) }}">Скинути</a>{% endif %}
+</form>
+<small>Знайдено записів: {{ total }} · Час за Києвом · Спроби за весь час для кожної адреси</small>
+<div class="table-wrap">
+  <table>
+    <thead>
+      {% if journal %}
+        <tr><th>Дата й час</th><th>Введена пошта</th><th>IP-адреса</th><th>Результат</th><th>Усього спроб</th></tr>
+      {% else %}
+        <tr><th>Електронна пошта</th><th>Роль</th><th>Активація</th><th>Вхід</th><th>Спроби</th><th>Дії</th></tr>
+      {% endif %}
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      {% if journal %}
+        <tr>
+          <td>{{ row.attempted_at | kyiv_time }}</td>
+          <td>{{ row.email or "—" }}</td>
+          <td>{{ row.ip }}</td>
+          <td><span class="badge {{ row.result }}">{{ results[row.result] }}</span></td>
+          <td>{{ row.attempts }}</td>
+        </tr>
+      {% else %}
+        {% set temporary = row.locked_until and row.locked_until > now %}
+        <tr>
+          <td>{{ row.email }}</td>
+          <td>{{ "Адміністратор" if row.role == "admin" else "Користувач" }}</td>
+          <td>{{ "Активовано" if row.activated_at is not none else "Очікує" }}</td>
+          <td>
+            {% if row.blocked %}<span class="badge blocked">Заблоковано</span>
+            {% elif temporary %}<span class="badge locked">До {{ row.locked_until | kyiv_time }}</span>
+            {% else %}<span class="badge success">Дозволено</span>{% endif %}
+          </td>
+          <td><a href="{{ url_for('admin', tab='journal', q=row.email, exact=1) }}" aria-label="Спроби входу для {{ row.email }}">{{ row.attempts }}</a></td>
+          <td>
+            {% if row.id == g.user.id %}
+              Ваш акаунт
+            {% else %}
+              {% if not row.blocked %}
+                <form method="post" action="{{ url_for('change_access', user_id=row.id, action='block', page=page, q=query) }}">
+                  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                  <button class="danger">Заблокувати</button>
+                </form>
+              {% endif %}
+              {% if row.blocked or temporary %}
+                <form method="post" action="{{ url_for('change_access', user_id=row.id, action='unblock', page=page, q=query) }}">
+                  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                  <button>Розблокувати</button>
+                </form>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endif %}
+    {% else %}
+      <tr><td colspan="{{ 5 if journal else 6 }}">Записів немає.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pages > 1 %}
+<nav class="pagination" aria-label="Сторінки">
+  {% if page > 1 %}<a href="{{ url_for('admin', tab=tab, q=query, page=page-1, exact=exact|int) }}">← Назад</a>{% endif %}
+  <span>{{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('admin', tab=tab, q=query, page=page+1, exact=exact|int) }}">Далі →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

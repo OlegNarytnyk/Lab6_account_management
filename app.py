@@ -10,6 +10,7 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 from werkzeug.security import generate_password_hash
 
 from activation import activate_account, cancel_activation, init_activation, issue_activation
+from admin import register_admin
 from login_security import authenticate, init_login_security
 from mail_delivery import send_activation
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
@@ -65,6 +66,8 @@ def create_app(config=None):
         init_captcha(db)
         init_activation(db)
         init_login_security(db)
+
+    register_admin(app, connect)
 
     def request_activation(user_id):
         with closing(connect()) as db, db:

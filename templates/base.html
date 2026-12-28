@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }} · Кабінет</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<main>
+<main{% if request.endpoint == 'admin' %} class="admin"{% endif %}>
   <header>◈ &nbsp; КАБІНЕТ</header>
   <h1>{{ title }}</h1>
   {% for category, message in get_flashed_messages(with_categories=true) %}
