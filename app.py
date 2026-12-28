@@ -6,10 +6,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from email_validator import EmailNotValidError, validate_email
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from werkzeug.security import generate_password_hash
 
 from activation import activate_account, cancel_activation, init_activation, issue_activation
+from login_security import authenticate, init_login_security
 from mail_delivery import send_activation
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
 
@@ -63,6 +64,7 @@ def create_app(config=None):
         """)
         init_captcha(db)
         init_activation(db)
+        init_login_security(db)
 
     def request_activation(user_id):
         with closing(connect()) as db, db:
@@ -88,9 +90,19 @@ def create_app(config=None):
             flash("Локальний режим. Лист для активації збережено в instance/outbox.", "success")
 
     @app.before_request
-    def protect_forms():
+    def load_user_and_protect_forms():
         if request.endpoint == "static":
             return
+        g.user = None
+        if "user_id" in session:
+            with closing(connect()) as db:
+                g.user = db.execute(
+                    """SELECT id, email, activated_at, role FROM users
+                       WHERE id = ? AND session_version = ? AND blocked = 0""",
+                    (session["user_id"], session.get("session_version")),
+                ).fetchone()
+            if not g.user:
+                session.clear()
         if request.method == "POST":
             token = request.form.get("csrf", "")
             if "csrf" not in session or not token.isascii() or not secrets.compare_digest(
@@ -173,25 +185,30 @@ def create_app(config=None):
     def login():
         if request.method == "POST":
             email = request.form.get("email", "").strip().lower()
-            with closing(connect()) as db:
-                user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-            if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+            with closing(connect()) as db, db:
+                user, result, retry = authenticate(
+                    db, email, request.form.get("password", ""), request.remote_addr or "—"
+                )
+            if user:
                 session.clear()
                 session["user_id"] = user["id"]
+                session["session_version"] = user["session_version"]
                 return redirect(url_for("profile"))
+            if result in ("limit", "locked"):
+                minutes = (retry + 59) // 60
+                flash(f"Забагато спроб входу. Спробуйте знову через {minutes} хв.")
+                return render_template("auth.html", registering=False), 429, {"Retry-After": str(retry)}
+            if result == "blocked":
+                flash("Акаунт заблоковано адміністратором.")
+                return render_template("auth.html", registering=False), 403
             flash("Неправильна пошта або пароль.")
         return render_template("auth.html", registering=False)
 
     @app.get("/profile")
     def profile():
-        with closing(connect()) as db:
-            user = db.execute(
-                "SELECT email, activated_at FROM users WHERE id = ?", (session.get("user_id"),)
-            ).fetchone()
-        if not user:
-            session.clear()
+        if not g.user:
             return redirect(url_for("login"))
-        return render_template("profile.html", user=user)
+        return render_template("profile.html", user=g.user)
 
     @app.post("/logout")
     def logout():
