@@ -2,9 +2,21 @@
 {% set title = "Мій профіль" %}
 {% block content %}
 <small>Електронна пошта</small>
-<p>{{ email }}</p>
+<p>{{ user.email }}</p>
+<small>Статус акаунта</small>
+{% if user.activated_at is not none %}
+  <p class="success">Активовано</p>
+{% else %}
+  <p class="pending">Очікує активації</p>
+  <small>Відкрийте посилання з листа, щоб підтвердити електронну адресу.
+    Новий лист можна запитувати раз на хвилину.</small>
+  <form method="post" action="{{ url_for('resend_activation') }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button>Надіслати лист повторно</button>
+  </form>
+{% endif %}
 <form method="post" action="{{ url_for('logout') }}">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
-  <button>Вийти</button>
+  <button class="secondary">Вийти</button>
 </form>
 {% endblock %}

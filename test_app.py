@@ -17,7 +17,16 @@ class AccountTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.database = Path(directory.name) / "test.sqlite3"
-        self.client = create_app({"TESTING": True, "DATABASE": self.database}).test_client()
+        self.outbox = Path(directory.name) / "outbox"
+        self.client = create_app({
+            "TESTING": True,
+            "DATABASE": self.database,
+            "APP_BASE_URL": "https://accounts.example.org",
+            "SMTP_HOST": "",
+            "SMTP_USERNAME": "",
+            "MAIL_FROM": "",
+            "OUTBOX": self.outbox,
+        }).test_client()
 
     def answer_for(self, csrf, captcha_id):
         with closing(sqlite3.connect(self.database)) as db:

@@ -1,13 +1,16 @@
 import os
-import re
 import secrets
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from dotenv import load_dotenv
+from email_validator import EmailNotValidError, validate_email
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from activation import activate_account, cancel_activation, init_activation, issue_activation
+from mail_delivery import send_activation
 from registration_captcha import init_captcha, issue_captcha, verify_captcha
 
 
@@ -28,11 +31,19 @@ def password_errors(password):
 
 def create_app(config=None):
     app = Flask(__name__)
+    load_dotenv(Path(app.root_path) / ".env")
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
         DATABASE=Path(app.instance_path) / "accounts.sqlite3",
         SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16384,
+        APP_BASE_URL=os.getenv("APP_BASE_URL", "http://127.0.0.1:5050"),
+        SMTP_HOST=os.getenv("SMTP_HOST", ""),
+        SMTP_PORT=os.getenv("SMTP_PORT", "587"),
+        SMTP_USERNAME=os.getenv("SMTP_USERNAME", ""),
+        SMTP_PASSWORD=os.getenv("SMTP_PASSWORD", ""),
+        MAIL_FROM=os.getenv("MAIL_FROM", ""),
+        OUTBOX=Path(app.instance_path) / "outbox",
     )
     app.config.update(config or {})
     Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +53,7 @@ def create_app(config=None):
         db.row_factory = sqlite3.Row
         return db
 
-    with closing(connect()) as db:
+    with closing(connect()) as db, db:
         db.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY,
@@ -51,6 +62,30 @@ def create_app(config=None):
             )
         """)
         init_captcha(db)
+        init_activation(db)
+
+    def request_activation(user_id):
+        with closing(connect()) as db, db:
+            invitation = issue_activation(db, user_id)
+        if not invitation:
+            flash("Якщо акаунт ще не активовано, повторіть запит через хвилину.")
+            return
+        email, token = invitation
+        # Keep the token out of HTTP request URLs and access logs.
+        base = app.config["APP_BASE_URL"].rstrip("/")
+        link = f"{base}{url_for('activate')}#{token}"
+        try:
+            send_activation(app.config, email, link)
+        except (OSError, ValueError) as error:
+            with closing(connect()) as db, db:
+                cancel_activation(db, token)
+            app.logger.warning("Activation email failed (%s)", type(error).__name__)
+            flash("Не вдалося надіслати лист. Повторіть запит у профілі.")
+            return
+        if app.config["SMTP_HOST"]:
+            flash("Лист для активації надіслано. Посилання діє одну годину.", "success")
+        else:
+            flash("Локальний режим. Лист для активації збережено в instance/outbox.", "success")
 
     @app.before_request
     def protect_forms():
@@ -86,7 +121,9 @@ def create_app(config=None):
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
             errors = password_errors(password)
-            if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", email):
+            try:
+                validate_email(email, check_deliverability=False, allow_smtputf8=False)
+            except EmailNotValidError:
                 errors.insert(0, "Введіть коректну електронну адресу.")
             with closing(connect()) as db, db:
                 valid_captcha = verify_captcha(
@@ -104,6 +141,7 @@ def create_app(config=None):
                     )
                 if result.rowcount:
                     flash("Акаунт створено. Увійдіть за допомогою пошти й пароля.", "success")
+                    request_activation(result.lastrowid)
                     return redirect(url_for("login"))
                 errors.append("Ця адреса вже зареєстрована.")
             for error in errors:
@@ -111,6 +149,25 @@ def create_app(config=None):
         with closing(connect()) as db, db:
             captcha = issue_captcha(db, session["csrf"])
         return render_template("auth.html", registering=True, captcha=captcha)
+
+    @app.route("/activate", methods=["GET", "POST"])
+    def activate():
+        if request.method == "GET":
+            return render_template("activate.html")
+        with closing(connect()) as db, db:
+            activated = activate_account(db, request.form.get("token", ""))
+        if activated:
+            flash("Акаунт активовано. Електронну адресу підтверджено.", "success")
+        else:
+            flash("Посилання недійсне або прострочене. Запросіть новий лист у профілі.")
+        return redirect(url_for("index"))
+
+    @app.post("/activate/resend")
+    def resend_activation():
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+        request_activation(session["user_id"])
+        return redirect(url_for("profile"))
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
@@ -129,12 +186,12 @@ def create_app(config=None):
     def profile():
         with closing(connect()) as db:
             user = db.execute(
-                "SELECT email FROM users WHERE id = ?", (session.get("user_id"),)
+                "SELECT email, activated_at FROM users WHERE id = ?", (session.get("user_id"),)
             ).fetchone()
         if not user:
             session.clear()
             return redirect(url_for("login"))
-        return render_template("profile.html", email=user["email"])
+        return render_template("profile.html", user=user)
 
     @app.post("/logout")
     def logout():
