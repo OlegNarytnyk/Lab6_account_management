@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<p>Введіть 6 цифр із листа, надісланого на вашу електронну пошту. Код діє 5 хвилин.</p>
+<p>Введіть 6 цифр із листа. Код діє 5 хвилин.</p>
 <form method="post" action="{{ url_for('verify_otp') }}">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
   <label>Одноразовий код
