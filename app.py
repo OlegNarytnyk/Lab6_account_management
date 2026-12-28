@@ -8,6 +8,8 @@ from pathlib import Path
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from registration_captcha import init_captcha, issue_captcha, verify_captcha
+
 
 def password_errors(password):
     errors = []
@@ -48,6 +50,7 @@ def create_app(config=None):
                 password_hash TEXT NOT NULL
             )
         """)
+        init_captcha(db)
 
     @app.before_request
     def protect_forms():
@@ -72,6 +75,11 @@ def create_app(config=None):
     def index():
         return redirect(url_for("profile" if "user_id" in session else "login"))
 
+    @app.post("/register/captcha")
+    def refresh_captcha():
+        with closing(connect()) as db, db:
+            return issue_captcha(db, session["csrf"], request.form.get("captcha_id"))
+
     @app.route("/register", methods=["GET", "POST"])
     def register():
         if request.method == "POST":
@@ -80,6 +88,13 @@ def create_app(config=None):
             errors = password_errors(password)
             if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", email):
                 errors.insert(0, "Введіть коректну електронну адресу.")
+            with closing(connect()) as db, db:
+                valid_captcha = verify_captcha(
+                    db, session["csrf"], request.form.get("captcha_id", ""),
+                    request.form.get("captcha", ""),
+                )
+            if not valid_captcha:
+                errors.append("Код CAPTCHA неправильний або застарів. Введіть новий код.")
             if not errors:
                 with closing(connect()) as db, db:
                     result = db.execute(
@@ -93,7 +108,9 @@ def create_app(config=None):
                 errors.append("Ця адреса вже зареєстрована.")
             for error in errors:
                 flash(error)
-        return render_template("auth.html", registering=True)
+        with closing(connect()) as db, db:
+            captcha = issue_captcha(db, session["csrf"])
+        return render_template("auth.html", registering=True, captcha=captcha)
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
